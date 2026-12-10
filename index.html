@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Daily">
+<title>Daily checklist</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#edf1f7;--card:#fff;--ink:#17213a;--mute:#66718a;--line:#dce2ec;--go:#12805c;--part:#bfe8d4;--pop:#ffb627}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101727;--card:#19233a;--ink:#edf1fb;--mute:#9aa6c0;--line:#2c3855;--go:#168a64;--part:#1f4b45}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 "Bricolage Grotesque",system-ui,sans-serif;padding:calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
+main{max-width:480px;margin:auto}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:9px 14px}
+button:disabled{opacity:.3;cursor:default}
+:focus-visible{outline:3px solid var(--pop);outline-offset:2px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font-size:2rem;font-weight:800;margin:0;line-height:1.1}
+.sub{color:var(--mute);margin:6px 0 14px}
+.bar{height:12px;border-radius:9px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--go);transition:width .5s cubic-bezier(.3,1.5,.5,1)}
+ul{list-style:none;padding:0;margin:18px 0}
+li{display:flex;align-items:center;background:var(--card);border-radius:14px;margin-bottom:8px}
+label{flex:1;display:flex;gap:14px;align-items:center;padding:15px;cursor:pointer;min-width:0;overflow-wrap:anywhere}
+label input{position:absolute;opacity:0}
+.box{flex:none;width:30px;height:30px;border:2px solid var(--mute);border-radius:9px;display:grid;place-items:center}
+.box svg{width:22px;fill:none;stroke:#fff;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:30;stroke-dashoffset:30;transition:stroke-dashoffset .3s}
+input:focus-visible+.box{outline:3px solid var(--pop)}
+input:checked+.box{background:var(--go);border-color:var(--go)}
+input:checked+.box svg{stroke-dashoffset:0}
+.txt{background:linear-gradient(currentColor,currentColor) 0 55%/0 2px no-repeat;transition:background-size .4s,color .4s;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+input:checked~span .txt{background-size:100% 2px;color:var(--mute)}
+.just .box{animation:pop .45s}
+@keyframes pop{40%{transform:scale(1.35) rotate(-8deg)}}
+.tag{display:block;font-size:.75rem;color:var(--mute)}
+.x{border:0;background:none;color:var(--mute);font-size:1.4rem}
+form{background:var(--card);border-radius:14px;padding:12px;display:grid;gap:10px}
+form input[type=text]{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.primary{background:var(--ink);color:var(--bg);margin-left:auto}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center;margin-top:12px}
+.grid small{color:var(--mute)}
+.day{aspect-ratio:1/1.15;padding:0;border-radius:10px;display:flex;flex-direction:column;justify-content:center;line-height:1.2;min-width:0}
+.day span{font-size:.68rem}
+.day.full{background:var(--go);border-color:var(--go);color:#fff;font-weight:800}
+.day.today{border:3px solid var(--pop)}
+.stats{margin:16px 0;font-weight:600}
+dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);width:min(340px,90vw);padding:20px}
+dialog::backdrop{background:#0008}
+dialog button{width:100%;margin-top:8px}
+.bit{position:fixed;width:9px;height:9px;border-radius:2px;pointer-events:none;z-index:9}
+footer{margin-top:28px;display:flex;gap:10px;justify-content:center;font-size:.85rem}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<form id="login" hidden>
+  <h1>Sign in</h1>
+  <input type="email" id="email" placeholder="Email" aria-label="Email" autocomplete="username" required style="width:100%;padding:11px">
+  <input type="password" id="pass" placeholder="Password" aria-label="Password" autocomplete="current-password" required style="width:100%;padding:11px">
+  <button class="primary">Sign in</button>
+  <p id="loginMsg" role="alert"></p>
+</form>
+<p class="sub" id="sync" style="font-size:.8rem;text-align:right;margin:0 0 6px"></p>
+<section id="list" hidden>
+  <header><h1 id="title"></h1><button id="toCal">Calendar</button></header>
+  <p class="sub" id="sub" aria-live="polite"></p>
+  <div class="bar"><i id="fill"></i></div>
+  <ul id="tasks"></ul>
+  <form id="add">
+    <input type="text" id="name" placeholder="New task" aria-label="New task" maxlength="120" required>
+    <div class="row">
+      <label style="flex:none;padding:0;gap:5px"><input type="radio" name="kind" value="daily" checked style="position:static;opacity:1">Every day</label>
+      <label style="flex:none;padding:0;gap:5px"><input type="radio" name="kind" value="once" style="position:static;opacity:1">Just today</label>
+      <button class="primary">Add task</button>
+    </div>
+  </form>
+  <button id="back" style="width:100%">Back to today</button>
+</section>
+
+<section id="cal" hidden>
+  <header><button id="prev" aria-label="Previous month">‹</button><h1 id="month" style="font-size:1.5rem"></h1><button id="next" aria-label="Next month">›</button></header>
+  <p class="stats" id="stats"></p>
+  <div class="grid" id="grid"></div>
+  <p class="sub">Solid green means everything got done. Partial shading shows how far you got. Tap a day to see it.</p>
+  <button id="close" style="width:100%">Back to today</button>
+  <footer><button id="export">Save backup</button><button id="import">Restore backup</button><button id="out">Sign out</button><input type="file" id="file" accept=".json" hidden></footer>
+</section>
+</main>
+
+<dialog id="dlg">
+  <strong id="dlgName"></strong>
+  <button id="rmDay">Remove just for today</button>
+  <button id="rmAll">Remove from today onward</button>
+  <button id="cancel">Cancel</button>
+</dialog>
+
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import {getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import {initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, setDoc, onSnapshot, deleteField, arrayUnion} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+
+// ▼▼▼ PASTE YOUR FIREBASE CONFIG HERE ▼▼▼
+const firebaseConfig = {
+  apiKey: "AIzaSyAkkCdzYKVfrUnM7a1TgoLPiCL_h5-vD5c",
+  authDomain: "dailies-tracker-cecc7.firebaseapp.com",
+  projectId: "dailies-tracker-cecc7",
+  storageBucket: "dailies-tracker-cecc7.firebasestorage.app",
+  messagingSenderId: "252847752462",
+  appId: "1:252847752462:web:409337de020af4aa47835f"
+};
+// ▲▲▲ ▲▲▲
+
+const $ = id => document.getElementById(id);
+const KEY = 'daily-checklist-v1';
+const key = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const date = k => new Date(k + 'T12:00');
+let today = key(new Date()), view = today, shown = date(today), removing, ref, stop;
+let data = {tasks: [], done: {}};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = initializeFirestore(app, {localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})});
+
+// Only changed fields are sent, so offline edits on one device don't wipe the other's
+function write(patch) {
+  setDoc(ref, patch, {merge: true}).catch(e => alert('Sync failed: ' + e.message));
+}
+const fromCloud = c => ({
+  tasks: Object.entries(c.tasks || {}).sort(([a], [b]) => a.localeCompare(b)).map(([id, t]) => ({...t, id})),
+  done: Object.fromEntries(Object.entries(c.done || {}).map(([d, m]) => [d, Object.keys(m).filter(id => m[id])]))
+});
+const toCloud = d => ({
+  tasks: Object.fromEntries(d.tasks.map(({id, ...t}) => [id, t])),
+  done: Object.fromEntries(Object.entries(d.done).map(([day, ids]) => [day, Object.fromEntries(ids.map(id => [id, true]))]))
+});
+const signature = () => view + JSON.stringify(tasksFor(view).map(t => [t.id, (data.done[view] || []).includes(t.id)]));
+
+onAuthStateChanged(auth, user => {
+  stop?.();
+  data = {tasks: [], done: {}};
+  $('login').hidden = !!user;
+  $('cal').hidden = true;
+  $('list').hidden = !user;
+  $('sync').textContent = '';
+  ref = user && doc(db, 'users', user.uid);
+  if (!user) return;
+  view = today;
+  render();
+  stop = onSnapshot(ref, {includeMetadataChanges: true}, snap => {
+    const before = signature();
+    data = fromCloud(snap.data() || {});
+    $('sync').textContent = !navigator.onLine ? 'Offline. Changes will sync later.' :
+      snap.metadata.hasPendingWrites || snap.metadata.fromCache ? 'Syncing…' : 'Synced';
+    if (!$('cal').hidden) renderCal();
+    else if (signature() !== before) render();
+    else renderHeader();
+  }, e => $('sync').textContent = 'Sync error: ' + e.code);
+});
+$('login').onsubmit = async e => {
+  e.preventDefault();
+  $('loginMsg').textContent = 'Signing in…';
+  try {
+    await signInWithEmailAndPassword(auth, $('email').value, $('pass').value);
+    $('loginMsg').textContent = $('pass').value = '';
+  } catch (err) { $('loginMsg').textContent = 'Could not sign in (' + err.code + ').'; }
+};
+$('out').onclick = () => signOut(auth);
+addEventListener('offline', () => $('sync').textContent = 'Offline. Changes will sync later.');
+navigator.serviceWorker?.register('sw.js');
+
+const tasksFor = d => data.tasks.filter(t => t.once ? t.start === d :
+  t.start <= d && (!t.end || d < t.end) && !(t.skip || []).includes(d));
+function score(d) {
+  const t = tasksFor(d), done = data.done[d] || [];
+  return {n: t.filter(x => done.includes(x.id)).length, total: t.length};
+}
+const perfect = d => { const s = score(d); return s.total > 0 && s.n === s.total; };
+
+function streak() {
+  const first = data.tasks.map(t => t.start).sort()[0];
+  let n = 0;
+  for (let d = date(today); first && key(d) >= first; d.setDate(d.getDate() - 1)) {
+    const k = key(d);
+    if (perfect(k)) n++;
+    else if (k !== today && score(k).total) break;
+  }
+  return n;
+}
+
+function renderHeader() {
+  const s = score(view), run = streak();
+  $('title').textContent = view === today ? 'Today' :
+    date(view).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+  const day = date(view).toLocaleDateString(undefined, {weekday: 'long', month: 'long', day: 'numeric'});
+  const status = !s.total ? 'Add your first task below' :
+    s.n === s.total ? 'All done 🎉' : `${s.n} of ${s.total} done`;
+  $('sub').textContent = `${day}. ${status}.${run ? ` 🔥 ${run}-day streak` : ''}`;
+  $('fill').style.width = (s.total ? s.n / s.total * 100 : 0) + '%';
+}
+
+function render() {
+  const done = data.done[view] || [];
+  $('tasks').replaceChildren(...tasksFor(view).map(t => {
+    const li = document.createElement('li');
+    li.innerHTML = '<label><input type="checkbox"><span class="box"><svg viewBox="0 0 24 24"><path d="M4 13l5 5L20 6"/></svg></span><span><span class="txt"></span></span></label>';
+    li.querySelector('.txt').textContent = t.name;
+    if (t.once) li.querySelector('.txt').parentNode.insertAdjacentHTML('beforeend', '<span class="tag">One time</span>');
+    const box = li.querySelector('input');
+    box.checked = done.includes(t.id);
+    box.onchange = () => toggle(t.id, box, li);
+    if (view === today) {
+      const x = document.createElement('button');
+      x.className = 'x'; x.textContent = '×';
+      x.setAttribute('aria-label', 'Remove ' + t.name);
+      x.onclick = () => askRemove(t);
+      li.append(x);
+    }
+    return li;
+  }));
+  $('add').hidden = view !== today;
+  $('back').hidden = view === today;
+  renderHeader();
+}
+
+function toggle(id, box, li) {
+  const set = new Set(data.done[view]);
+  box.checked ? set.add(id) : set.delete(id);
+  data.done[view] = [...set];
+  write({done: {[view]: {[id]: box.checked}}});
+  li.classList.toggle('just', box.checked);
+  renderHeader();
+  if (!box.checked) return;
+  const r = box.nextElementSibling.getBoundingClientRect();
+  burst(r.x + 15, r.y + 15, 14, 60);
+  if (perfect(view)) burst(innerWidth / 2, innerHeight / 3, 90, 260);
+  navigator.vibrate?.(perfect(view) ? [30, 50, 60] : 20);
+}
+
+function burst(x, y, count, spread) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement('i');
+    p.className = 'bit';
+    p.style.cssText = `left:${x}px;top:${y}px;background:${['#12a674','#ffb627','#5b7cfa','#ff6b8a'][i % 4]}`;
+    document.body.append(p);
+    const a = Math.random() * 6.28, d = spread * (.4 + Math.random() * .6);
+    p.animate([
+      {transform: 'none', opacity: 1},
+      {transform: `translate(${Math.cos(a)*d}px,${Math.sin(a)*d + spread/3}px) rotate(400deg)`, opacity: 0}
+    ], {duration: 600 + spread * 2, easing: 'cubic-bezier(.1,.7,.4,1)'}).onfinish = () => p.remove();
+  }
+}
+
+$('add').onsubmit = e => {
+  e.preventDefault();
+  const name = $('name').value.trim();
+  if (!name) return;
+  refreshDay();
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  write({tasks: {[id]: {name, start: today, once: e.target.elements.kind.value === 'once'}}});
+  $('name').value = '';
+};
+
+function askRemove(t) {
+  removing = t;
+  $('dlgName').textContent = `Remove “${t.name}”?`;
+  $('rmAll').hidden = t.once;
+  $('dlg').showModal();
+}
+function remove(forever) {
+  const t = removing;
+  const change = t.once || (forever && t.start >= today) ? deleteField() :
+    forever ? {end: today} : {skip: arrayUnion(today)};
+  $('dlg').close();
+  write({tasks: {[t.id]: change}});
+}
+$('rmDay').onclick = () => remove(false);
+$('rmAll').onclick = () => remove(true);
+$('cancel').onclick = () => $('dlg').close();
+
+function renderCal() {
+  const y = shown.getFullYear(), m = shown.getMonth();
+  $('month').textContent = shown.toLocaleDateString(undefined, {month: 'long', year: 'numeric'});
+  const cells = ['S','M','T','W','T','F','S'].map(d => Object.assign(document.createElement('small'), {textContent: d}));
+  for (let i = new Date(y, m, 1).getDay(); i > 0; i--) cells.push(document.createElement('div'));
+  let wins = 0, checks = 0;
+  for (let i = 1; i <= new Date(y, m + 1, 0).getDate(); i++) {
+    const k = key(new Date(y, m, i, 12)), future = k > today;
+    const s = future ? {n: 0, total: 0} : score(k);
+    const b = document.createElement('button');
+    b.className = 'day' + (k === today ? ' today' : '') + (!future && perfect(k) ? ' full' : '');
+    b.disabled = future;
+    b.innerHTML = `${i}<span>${s.total ? s.n + '/' + s.total : '&nbsp;'}</span>`;
+    if (s.n && s.n < s.total) b.style.background = `linear-gradient(to top,var(--part) ${s.n / s.total * 100}%,var(--card) 0)`;
+    b.onclick = () => { view = k; page(false); };
+    cells.push(b);
+    checks += s.n;
+    if (!future && perfect(k)) wins++;
+  }
+  $('grid').replaceChildren(...cells);
+  $('stats').textContent = `${wins} perfect ${wins === 1 ? 'day' : 'days'}, ${checks} tasks checked off, ${streak()}-day current streak`;
+}
+
+function page(calendar) {
+  $('list').hidden = calendar;
+  $('cal').hidden = !calendar;
+  calendar ? renderCal() : render();
+  scrollTo(0, 0);
+}
+$('toCal').onclick = () => { refreshDay(); shown = new Date(date(view).setDate(1)); page(true); };
+$('close').onclick = $('back').onclick = () => { view = today; page(false); };
+$('prev').onclick = () => { shown.setMonth(shown.getMonth() - 1, 1); renderCal(); };
+$('next').onclick = () => { shown.setMonth(shown.getMonth() + 1, 1); renderCal(); };
+
+$('export').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], {type: 'application/json'}));
+  a.download = `checklist-backup-${today}.json`;
+  a.click();
+};
+$('import').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  try {
+    const next = JSON.parse(await e.target.files[0].text());
+    if (!Array.isArray(next.tasks) || !next.done) throw 0;
+    if (confirm('Replace everything on this device with this backup?')) {
+      setDoc(ref, toCloud(next)).catch(err => alert('Sync failed: ' + err.message));
+    }
+  } catch (err) { alert('That file is not a checklist backup.'); }
+  e.target.value = '';
+};
+
+// Roll over at midnight, even if the page was left open
+function refreshDay() {
+  const now = key(new Date());
+  if (now === today) return;
+  today = view = now;
+  shown = date(now);
+  if (ref) page(false);
+}
+setInterval(refreshDay, 30000);
+document.addEventListener('visibilitychange', refreshDay);
+</script>
+</body>
+</html>
